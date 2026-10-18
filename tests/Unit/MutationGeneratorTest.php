@@ -11,6 +11,7 @@ use Pest\Mutate\Support\PhpParserFactory;
 use Symfony\Component\Finder\SplFileInfo;
 use Tests\Fixtures\Classes\AgeHelper;
 use Tests\Fixtures\Classes\SizeHelper;
+use Tests\Fixtures\Enums\Urgency;
 use Tests\Fixtures\Traits\SizeHelperTrait;
 
 beforeEach(function (): void {
@@ -102,6 +103,24 @@ it('generates mutations for the given file if it contains the given class', func
     [['Invalid\\Namespace\\AgeHelp'], 0],
     [['Invalid\\Namespace\\AgeHelper', AgeHelper::class], 2],
     [[SizeHelper::class, AgeHelper::class], 2],
+]);
+
+it('generates mutations for the given file if it contains the given enum', function (array $classes, int $expectedCount): void {
+    $mutations = $this->generator->generate(
+        file: new SplFileInfo(dirname(__DIR__).'/Fixtures/Enums/Urgency.php', '', ''),
+        mutators: [GreaterOrEqualToGreater::class],
+        classesToMutate: $classes,
+    );
+
+    expect($mutations)
+        ->toBeArray()
+        ->toHaveCount($expectedCount);
+})->with([
+    [[Urgency::class], 1],
+    [['Urgency'], 1],
+    [['Tests\\Fixtures\\Enums\\Urgen'], 1],
+    [[SizeHelper::class], 0],
+    [['Invalid\\Namespace\\Urgency'], 0],
 ]);
 
 it('generates mutations for the given file if it contains the given trait', function (array $classes, int $expectedCount): void {
