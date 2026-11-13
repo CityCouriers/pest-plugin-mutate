@@ -47,6 +47,11 @@ class MutationGenerator
         $mutatorsToIgnoreByLine = [];
         foreach (explode(PHP_EOL, $contents) as $lineNumber => $line) {
             if (str_contains($line, '@pest-mutate-ignore')) {
+                // Reset per line. Without this the variable survives from an earlier
+                // annotation, so a BARE marker inherits that line's mutator list and the
+                // `?? ['all']` below can never fire once any `:`-form has been seen.
+                $mutatorsToIgnore = null;
+
                 if (Str::after($line, '@pest-mutate-ignore:') !== $line) {
                     $mutatorsToIgnore = explode(',', Str::after($line, '@pest-mutate-ignore:'));
                     $mutatorsToIgnore = array_map(trim(...), $mutatorsToIgnore);
