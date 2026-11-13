@@ -61,6 +61,13 @@ Cherry-picked with `-x`, so each commit names its original:
 - pestphp/pest-plugin-mutate#49: restore coverage paths when the covered files share only the root directory
 - pestphp/pest-plugin-mutate#50: mutate the enums given to `mutates()` or `--class`
 
+## Fixes made on this branch
+
+- A mutant whose child fails before any test (it breaks loading a test file) is
+  scored killed and listed as `KILLED BEFORE TESTS`, instead of aborting the run.
+- The stream wrapper keeps a child process's `['file', ...]` descriptor working:
+  no `fseek()` warning on `NUL`, and no descriptor closed under the child.
+
 ## Tests
 
 `composer test:unit` fails the same 7 tests on Windows on the clean `v5.0.2` tag
