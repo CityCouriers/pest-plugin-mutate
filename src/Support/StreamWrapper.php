@@ -179,7 +179,16 @@ class StreamWrapper
 
     public function stream_lock(int $operation): bool
     {
-        return flock($this->resource, LOCK_SH);
+        // Honor the requested operation. Always taking LOCK_SH made every LOCK_EX write in a
+        // mutant child fail on Windows, where flock() is a mandatory byte-range lock and a
+        // shared lock denies writes even through the handle holding it. PHP first calls this
+        // with 0 to ask whether the stream supports locking, which flock() rejects, so answer
+        // that probe directly. See uams-statamic#2524.
+        if ($operation === 0) {
+            return true;
+        }
+
+        return flock($this->resource, $operation);
     }
 
     public function stream_metadata(string $path, int $option, mixed $value): bool

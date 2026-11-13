@@ -92,7 +92,13 @@ class MutationTest
             command: [
                 ...$filteredArguments,
                 '--bail',
-                '--filter="'.implode('|', $filters).'"',
+                // No literal quotes: this element is passed as one argv entry, so quoting it is
+                // the Process's job. On POSIX the quotes reached PHPUnit, which happened to read
+                // a value starting with `"` as a `"`-delimited regex. On Windows argv[0] is a
+                // batch launcher, and cmd.exe's re-parse leaves the `|` between two or more test
+                // names bare -- it pipes, the child exits without running a test, and
+                // hasFinished() scores it killed. See uams-statamic#2524.
+                '--filter='.implode('|', $filters),
             ],
             env: $envs,
             timeout: $this->calculateTimeout(),
