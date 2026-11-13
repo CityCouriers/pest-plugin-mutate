@@ -66,7 +66,11 @@ class MutationGenerator
 
         $cache = MutationCache::instance();
         foreach ($mutators as $mutator) {
-            if ($cache->has($file, $contents, $linesToMutate, $mutator)) {
+            // A cached mutation points at a mutated source in .temp/mutations. When that file is
+            // gone, the child cannot load the mutant, fails, and is scored a kill, so regenerate.
+            // See uams-statamic#2812.
+            if ($cache->has($file, $contents, $linesToMutate, $mutator)
+                && Mutation::modifiedSourcesExist($cache->get($file, $contents, $linesToMutate, $mutator))) {
                 $newMutations = $cache->get($file, $contents, $linesToMutate, $mutator);
             } else {
                 $newMutations = [];
