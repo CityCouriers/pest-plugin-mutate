@@ -8,6 +8,8 @@ use Pest\Exceptions\ShouldNotHappen;
 use Pest\Mutate\Support\PhpParserFactory;
 use PhpParser\Node;
 use PhpParser\Node\Param;
+use PhpParser\Node\Stmt\ClassConst;
+use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\PrettyPrinter\Standard;
 use SebastianBergmann\Diff\Differ;
 use SebastianBergmann\Diff\Output\StrictUnifiedDiffOutputBuilder;
@@ -56,6 +58,7 @@ class Mutation
 
         $newlyRenderedOriginalSource = (new Standard)->prettyPrintFile($orignalAst);
 
+        $startLine = $originalNode->getStartLine();
         $endLine = $originalNode->getEndLine();
 
         if (
@@ -66,13 +69,27 @@ class Mutation
             $endLine = $originalNode->getAttribute('parent')->getAttribute('parent')->getEndLine();
         }
 
+        // Constant initializers have no executable coverage lines. Select the
+        // tests exercising their containing class, not unrelated uncovered code.
+        $ancestor = $originalNode;
+        while (($ancestor = $ancestor->getAttribute('parent')) instanceof Node) {
+            if ($ancestor instanceof Node\Const_ && $ancestor->getAttribute('parent') instanceof ClassConst) {
+                $class = $ancestor->getAttribute('parent')->getAttribute('parent');
+                if ($class instanceof ClassLike) {
+                    $startLine = $class->getStartLine();
+                    $endLine = $class->getEndLine();
+                }
+                break;
+            }
+        }
+
         $id = hash('xxh3', $file->getRealPath().$mutator.$modifiedSource);
 
         return new self(
             $file,
             $id,
             $mutator,
-            $originalNode->getStartLine(),
+            $startLine,
             $endLine,
             self::diff($newlyRenderedOriginalSource, $modifiedSource),
             $modifiedSourcePath,
