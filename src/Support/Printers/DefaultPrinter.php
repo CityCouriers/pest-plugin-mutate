@@ -12,6 +12,7 @@ use Pest\Mutate\Repositories\ConfigurationRepository;
 use Pest\Mutate\Support\Configuration\Configuration;
 use Pest\Mutate\Support\MutationTestResult;
 use Pest\Support\Container;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function Termwind\render;
@@ -179,11 +180,20 @@ class DefaultPrinter implements Printer
 
     private function writeMutationTestSummary(MutationTest $test): void
     {
-        if (! in_array($test->result(), [MutationTestResult::Untested, MutationTestResult::Uncovered], true)) {
+        $path = str_ireplace(getcwd().'/', '', $test->mutation->file->getRealPath());
+
+        if ($test->result() === MutationTestResult::Tested && $test->failureBeforeTests() !== null) {
+            $this->output->writeln([
+                '  <fg=black;bg=yellow;options=bold> KILLED BEFORE TESTS </> <fg=default;options=bold>'.$path.' <fg=gray> > Line '.$test->mutation->startLine.': '.$test->mutation->mutator::name().' - ID: '.$test->getId().'</>', // @pest-mutate-ignore
+                '  <fg=gray>'.OutputFormatter::escape($test->failureBeforeTests()).'</>',
+            ]);
+
             return;
         }
 
-        $path = str_ireplace(getcwd().'/', '', $test->mutation->file->getRealPath());
+        if (! in_array($test->result(), [MutationTestResult::Untested, MutationTestResult::Uncovered], true)) {
+            return;
+        }
 
         render(<<<'HTML'
                         <div class="mx-2 flex">

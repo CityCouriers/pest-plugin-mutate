@@ -41,6 +41,8 @@ class MutationTest
 
     private string $reportPath;
 
+    private ?string $failureBeforeTests = null;
+
     public function __construct(public readonly Mutation $mutation) {}
 
     public function __destruct()
@@ -67,6 +69,14 @@ class MutationTest
     public function updateResult(MutationTestResult $result): void
     {
         $this->result = $result;
+    }
+
+    /**
+     * The first line of a child that failed before running any test, or null.
+     */
+    public function failureBeforeTests(): ?string
+    {
+        return $this->failureBeforeTests;
     }
 
     /**
@@ -380,22 +390,27 @@ class MutationTest
         unlink($this->reportPath);
         $document = new DOMDocument;
         $output = $this->process->getOutput().$this->process->getErrorOutput();
-        // A child that crashes mid-test (a stack overflow from a mutant that recurses without
-        // bound, say) writes no report but prints the failed test (colored, so the escapes are stripped to read it), and is a kill. A child that
-        // exits 0, or fails without printing a failed test (a boot failure), ran no test and is
-        // refused. See UAMS-Web/patches-pest-plugin-mutate#27.
-        if (
-            (
-                $report === false || $report === '' ||
-                ! $document->loadXML($report, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) ||
-                $document->getElementsByTagName('testcase')->length === 0
-            ) &&
-            ($this->process->isSuccessful() || preg_match('/^\s*Tests:.*\b(?:failed|errors?)\b/mi', preg_replace('/\e\[[0-9;]*m/', '', $output)) !== 1)
-        ) {
+        $ranNoTest = $report === false || $report === '' ||
+            ! $document->loadXML($report, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) ||
+            $document->getElementsByTagName('testcase')->length === 0;
+        // A child that exits 0 without reporting a test ran nothing, and is refused.
+        // See UAMS-Web/patches-pest-plugin-mutate#27.
+        if ($ranNoTest && $this->process->isSuccessful()) {
             throw new RuntimeException(
                 'Mutation test process did not report any executed tests (exit '.$this->process->getExitCode().').'.PHP_EOL.
                 $output
             );
+        }
+
+        // A child that fails before any test (a mutant that breaks loading a test file, such as
+        // an eagerly built dataset) is a kill: the suite cannot run with that mutant. The summary
+        // lists it with the child's first line, so a failure that is not the mutant's (it would
+        // list every mutant) stays visible. A child that crashes mid-test prints its failed test
+        // instead, and is an ordinary kill.
+        $plainOutput = (string) preg_replace('/\e\[[0-9;]*m/', '', $output);
+        if ($ranNoTest && preg_match('/^\s*Tests:.*\b(?:failed|errors?)\b/mi', $plainOutput) !== 1) {
+            $lines = array_values(array_filter(array_map(trim(...), explode("\n", $plainOutput)), fn (string $line): bool => $line !== ''));
+            $this->failureBeforeTests = $lines[0] ?? 'exit '.$this->process->getExitCode();
         }
 
         if ($this->process->isSuccessful()) {
