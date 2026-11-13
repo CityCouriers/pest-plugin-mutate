@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pest\Mutate;
 
+use DOMDocument;
 use ParaTest\Options;
 use Pest\Mutate\Event\Facade;
 use Pest\Mutate\Plugins\Mutate;
@@ -38,7 +39,20 @@ class MutationTest
 
     private Process $process;
 
+    private string $reportPath;
+
     public function __construct(public readonly Mutation $mutation) {}
+
+    public function __destruct()
+    {
+        if (isset($this->process)) {
+            $this->process->stop(0);
+        }
+
+        if (isset($this->reportPath) && file_exists($this->reportPath)) {
+            unlink($this->reportPath);
+        }
+    }
 
     public function getId(): string
     {
@@ -181,6 +195,12 @@ class MutationTest
         }
         $filteredArguments = $withoutParallelRunnerOptions;
 
+        $reportPath = tempnam(sys_get_temp_dir(), 'pest-mutate-');
+        if ($reportPath === false) {
+            throw new RuntimeException('Cannot create mutation test report');
+        }
+        $this->reportPath = $reportPath;
+
         // TODO: filter arguments to remove unnecessary stuff (Teamcity, Coverage, etc.)
         $process = new Process(
             command: [
@@ -194,6 +214,7 @@ class MutationTest
                 // hasFinished() scores it killed. See uams-statamic#2524. The filter is kept in
                 // $filter so the time limit below can tell whether it was widened (#3202).
                 '--filter='.($filter = self::childFilter($filters, [...$filteredArguments, '--bail'], DIRECTORY_SEPARATOR === '\\', $this->mutation->file->getRealPath().':'.$this->mutation->startLine)),
+                '--log-junit='.$this->reportPath,
             ],
             env: $envs,
             timeout: self::childTimeout($this->initialTestSuiteDuration(), $filter !== implode('|', $filters)),
@@ -329,6 +350,7 @@ class MutationTest
                 return false;
             }
         } catch (ProcessTimedOutException) {
+            unlink($this->reportPath);
             $this->updateResult(MutationTestResult::Timeout);
 
             Facade::instance()->emitter()->mutationTimedOut($this);
@@ -336,6 +358,28 @@ class MutationTest
             $this->finish = microtime(true);
 
             return true;
+        }
+
+        $report = file_get_contents($this->reportPath);
+        unlink($this->reportPath);
+        $document = new DOMDocument;
+        $output = $this->process->getOutput().$this->process->getErrorOutput();
+        // A child that crashes mid-test (a stack overflow from a mutant that recurses without
+        // bound, say) writes no report but prints the failed test (colored, so the escapes are stripped to read it), and is a kill. A child that
+        // exits 0, or fails without printing a failed test (a boot failure), ran no test and is
+        // refused. See UAMS-Web/patches-pest-plugin-mutate#27.
+        if (
+            (
+                $report === false || $report === '' ||
+                ! $document->loadXML($report, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) ||
+                $document->getElementsByTagName('testcase')->length === 0
+            ) &&
+            ($this->process->isSuccessful() || preg_match('/^\s*Tests:.*\b(?:failed|errors?)\b/mi', preg_replace('/\e\[[0-9;]*m/', '', $output)) !== 1)
+        ) {
+            throw new RuntimeException(
+                'Mutation test process did not report any executed tests (exit '.$this->process->getExitCode().').'.PHP_EOL.
+                $output
+            );
         }
 
         if ($this->process->isSuccessful()) {

@@ -80,9 +80,13 @@ class Mutate implements AddsOutput, Bootable, HandlesArguments
 
     public function boot(): void
     {
-        if (getenv(self::ENV_MUTATION_TESTING) !== false) {
+        // src/Autoload.php starts the wrapper first where the consumer loads it (including in
+        // isolated PHPUnit children). Start it here too, so a consumer that does not list that
+        // file under autoload still has its mutations applied, and only once.
+        if (getenv(self::ENV_MUTATION_TESTING) !== false && ! defined('PEST_MUTATE_STREAM_WRAPPER_STARTED')) {
             // @phpstan-ignore-next-line
             StreamWrapper::start(getenv(self::ENV_MUTATION_TESTING), (string) getenv(self::ENV_MUTATION_FILE));
+            define('PEST_MUTATE_STREAM_WRAPPER_STARTED', true);
         }
 
         $this->container->add(MutationTestRunner::class, $runner = new \Pest\Mutate\Tester\MutationTestRunner);
