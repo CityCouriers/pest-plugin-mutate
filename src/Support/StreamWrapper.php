@@ -27,6 +27,16 @@ class StreamWrapper
 
     private static string $override = '';
 
+    /**
+     * Inner streams whose descriptor was handed out through stream_cast(), kept open until the
+     * process ends. See stream_close().
+     *
+     * @var list<resource>
+     */
+    private static array $castStreams = []; // @phpstan-ignore property.onlyWritten (held, never read, to keep the descriptors open)
+
+    private bool $cast = false;
+
     public static function start(string $path, string $override): void
     {
         if (! file_exists($path)) {
@@ -157,13 +167,25 @@ class StreamWrapper
     /**
      * @return resource
      */
-    public function stream_cast(): mixed
+    public function stream_cast(int $cast_as): mixed
     {
+        $this->cast = $cast_as === STREAM_CAST_AS_STREAM;
+
         return $this->resource;
     }
 
     public function stream_close(): bool
     {
+        // proc_open() casts a ['file', ...] descriptor's stream to a descriptor, frees the stream
+        // and gives the descriptor to the child. A native stream leaves its descriptor open then;
+        // closing (or dropping) the inner stream here closed it under the child: on Linux a later
+        // pipe took the number and the run hung on EBADF, on Windows the child got an invalid stdin.
+        if ($this->cast) {
+            self::$castStreams[] = $this->resource;
+
+            return true;
+        }
+
         return fclose($this->resource);
     }
 
@@ -225,6 +247,13 @@ class StreamWrapper
 
     public function stream_seek(int $offset, int $whence = SEEK_SET): bool
     {
+        // PHP seeks a stream before casting it (proc_open() does). A device such as NUL on
+        // Windows cannot seek, and its native stream is never asked to; fseek() would warn, and
+        // the warning failed tests that start a child process.
+        if (! stream_get_meta_data($this->resource)['seekable']) {
+            return false;
+        }
+
         return fseek($this->resource, $offset, $whence) === 0;
     }
 
