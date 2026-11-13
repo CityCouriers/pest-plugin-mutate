@@ -1,0 +1,67 @@
+# Patches on the `citycouriers` branch
+
+This branch is `pestphp/pest-plugin-mutate` v5.0.2 with fixes for mutants scored
+killed, timed out or skipped without a test deciding it (Windows, `--parallel`,
+filters, coverage gaps). Each fix is a separate commit on top of the `v5.0.2` tag,
+so `git log v5.0.2..citycouriers` lists them and each one can be sent upstream on
+its own.
+
+## Imported from UAMS-Web/patches-pest-plugin-mutate
+
+Source: <https://github.com/UAMS-Web/patches-pest-plugin-mutate> at `e15b59d`,
+applied in the package's own order. Commit messages keep the package's patch
+descriptions; each commit body names its patch file.
+
+| Patch file | Fix |
+| --- | --- |
+| `pest-plugin-mutate-mutant-process-launch.patch` | launch each mutant child process |
+| `pest-plugin-mutate-annotation-parsing.patch` | `@pest-mutate-ignore` parsing defects |
+| `pest-plugin-mutate-windows-mutant-child.patch` | Windows: child filter quoting and stream locks |
+| `pest-plugin-mutate-drop-run-filter.patch` | drop the run's own `--filter` from each child |
+| `pest-plugin-mutate-windows-filter-length.patch` | widen or refuse a filter PCRE or `cmd.exe` cannot take |
+| `pest-plugin-mutate-write-mutated-source.patch` | fail on a mutated source that cannot be written |
+| `pest-plugin-mutate-drop-parallel-runner-options.patch` | drop `--processes` and other runner options from each child |
+| `pest-plugin-mutate-function-defaults.patch` | select tests for a mutated scalar function default |
+| `pest-plugin-mutate-isolated-processes.patch` | isolated processes; reject a report that ran no tests |
+| `pest-plugin-mutate-class-constant-coverage.patch` | map class constant mutants to their class's tests |
+| `pest-plugin-mutate-ignore-annotated-statement.patch` | honor an ignore marker on the node's own comment |
+| `pest-plugin-mutate-mutant-timeout.patch` | size the child time limit from the serial work |
+
+These patches are distributed under the following license:
+
+```text
+MIT License
+
+Copyright (c) 2026 UAMS-Web
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## From open upstream pull requests
+
+Cherry-picked with `-x`, so each commit names its original:
+
+- pestphp/pest-plugin-mutate#48: generate mutations of mutators requested outside the default sets
+- pestphp/pest-plugin-mutate#49: restore coverage paths when the covered files share only the root directory
+- pestphp/pest-plugin-mutate#50: mutate the enums given to `mutates()` or `--class`
+
+## Tests
+
+`composer test:unit` fails the same 7 tests on Windows on the clean `v5.0.2` tag
+(path separators in snapshots and expectations); this branch adds no new failure.
