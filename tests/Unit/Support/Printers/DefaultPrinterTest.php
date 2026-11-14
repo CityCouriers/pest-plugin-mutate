@@ -7,9 +7,12 @@ use Pest\Mutate\MutationSuite;
 use Pest\Mutate\MutationTest;
 use Pest\Mutate\MutationTestCollection;
 use Pest\Mutate\Mutators\Equality\EqualToIdentical;
+use Pest\Mutate\Support\MutationTestResult;
 use Pest\Mutate\Support\Printers\DefaultPrinter;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Finder\SplFileInfo;
+
+use function Termwind\renderUsing;
 
 beforeEach(function (): void {
     $this->out = new BufferedOutput;
@@ -135,6 +138,52 @@ describe('print mutation test collection', function (): void {
             ->toStartWith(PHP_EOL)
             ->toContain('RUN', 'tests/Fixtures/Classes/AgeHelper.php')
             ->toMatchSnapshot();
+    });
+});
+
+describe('print mutation test summary', function (): void {
+    beforeEach(function (): void {
+        $this->decorated = new BufferedOutput(decorated: true);
+        renderUsing($this->decorated);
+        $this->columns = getenv('COLUMNS');
+        putenv('COLUMNS=80');
+    });
+
+    afterEach(function (): void {
+        renderUsing(null);
+        putenv($this->columns === false ? 'COLUMNS' : 'COLUMNS='.$this->columns);
+    });
+
+    it('lists each escaped, uncovered and killed-before-tests mutant relative to the working directory', function (): void {
+        $tests = [];
+        foreach (['untested', 'uncovered', 'tested', 'killed before tests', 'timeout'] as $line => $case) {
+            $test = new MutationTest(new Mutation(
+                file: new SplFileInfo(dirname(__DIR__, 3).'/Fixtures/Classes/AgeHelper.php', '', ''),
+                id: 'id-'.$line,
+                mutator: EqualToIdentical::class,
+                startLine: $line + 1,
+                endLine: $line + 1,
+                diff: '  <fg=red>- '.$case.'</>',
+                modifiedSourcePath: 'test-modified.php',
+            ));
+            $test->updateResult(match ($case) {
+                'untested' => MutationTestResult::Untested,
+                'uncovered' => MutationTestResult::Uncovered,
+                'timeout' => MutationTestResult::Timeout,
+                default => MutationTestResult::Tested,
+            });
+            if ($case === 'killed before tests') {
+                (fn (): string => $this->failureBeforeTests = '<Pest\Exceptions\DatasetMissing>')->call($test);
+            }
+            $tests[] = $test;
+        }
+
+        $print = fn (MutationTest $test) => $this->writeMutationTestSummary($test);
+        foreach ($tests as $test) {
+            $print->call(new DefaultPrinter($this->decorated), $test);
+        }
+
+        expect(str_replace('\\', '/', $this->decorated->fetch()))->toMatchSnapshot();
     });
 });
 

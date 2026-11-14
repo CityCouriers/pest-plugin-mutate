@@ -180,18 +180,16 @@ class DefaultPrinter implements Printer
 
     private function writeMutationTestSummary(MutationTest $test): void
     {
-        $path = str_ireplace(getcwd().'/', '', $test->mutation->file->getRealPath());
-
-        if ($test->result() === MutationTestResult::Tested && $test->failureBeforeTests() !== null) {
-            $this->output->writeln([
-                '  <fg=black;bg=yellow;options=bold> KILLED BEFORE TESTS </> <fg=default;options=bold>'.$path.' <fg=gray> > Line '.$test->mutation->startLine.': '.$test->mutation->mutator::name().' - ID: '.$test->getId().'</>', // @pest-mutate-ignore
-                '  <fg=gray>'.OutputFormatter::escape($test->failureBeforeTests()).'</>',
-            ]);
-
-            return;
-        }
+        $path = str_ireplace(getcwd().DIRECTORY_SEPARATOR, '', $test->mutation->file->getRealPath());
 
         if (! in_array($test->result(), [MutationTestResult::Untested, MutationTestResult::Uncovered], true)) {
+            if ($test->failureBeforeTests() !== null) {
+                $this->output->writeln([
+                    '  <fg=black;bg=yellow;options=bold> KILLED BEFORE TESTS </> <fg=default;options=bold>'.$path.' <fg=gray> > Line '.$test->mutation->startLine.': '.$test->mutation->mutator::name().' - ID: '.$test->getId().'</>',
+                    '  <fg=gray>'.OutputFormatter::escape($test->failureBeforeTests()),
+                ]);
+            }
+
             return;
         }
 

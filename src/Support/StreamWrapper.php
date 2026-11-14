@@ -174,19 +174,16 @@ class StreamWrapper
         return $this->resource;
     }
 
-    public function stream_close(): bool
+    public function stream_close(): void
     {
         // proc_open() casts a ['file', ...] descriptor's stream to a descriptor, frees the stream
         // and gives the descriptor to the child. A native stream leaves its descriptor open then;
         // closing (or dropping) the inner stream here closed it under the child: on Linux a later
         // pipe took the number and the run hung on EBADF, on Windows the child got an invalid stdin.
+        // Any other inner stream closes when PHP frees this wrapper, right after this call.
         if ($this->cast) {
             self::$castStreams[] = $this->resource;
-
-            return true;
         }
-
-        return fclose($this->resource);
     }
 
     public function stream_eof(): bool
@@ -250,11 +247,7 @@ class StreamWrapper
         // PHP seeks a stream before casting it (proc_open() does). A device such as NUL on
         // Windows cannot seek, and its native stream is never asked to; fseek() would warn, and
         // the warning failed tests that start a child process.
-        if (! stream_get_meta_data($this->resource)['seekable']) {
-            return false;
-        }
-
-        return fseek($this->resource, $offset, $whence) === 0;
+        return stream_get_meta_data($this->resource)['seekable'] && fseek($this->resource, $offset, $whence) === 0;
     }
 
     public function stream_set_option(int $option, int $arg1, int $arg2): bool
