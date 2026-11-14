@@ -196,6 +196,9 @@ class StreamWrapper
         return fflush($this->resource);
     }
 
+    /**
+     * @param  int<0, 7>  $operation  0 to probe, else LOCK_SH, LOCK_EX or LOCK_UN, optionally with LOCK_NB
+     */
     public function stream_lock(int $operation): bool
     {
         // Honor the requested operation. Always taking LOCK_SH made every LOCK_EX write in a
