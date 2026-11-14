@@ -72,3 +72,5 @@ Cherry-picked with `-x`, so each commit names its original:
 
 `composer test:unit` fails the same 7 tests on Windows on the clean `v5.0.2` tag
 (path separators in snapshots and expectations); this branch adds no new failure.
+`MutationGeneratorTest` removes the temporary files it writes; on `v5.0.2` each
+run leaves them behind.

@@ -22,10 +22,14 @@ beforeEach(function (): void {
 
         file_put_contents($fileName, $content);
 
-        return $this->generator->generate(
-            new SplFileInfo($fileName, '', ''),
-            $mutators,
-        );
+        try {
+            return $this->generator->generate(
+                new SplFileInfo($fileName, '', ''),
+                $mutators,
+            );
+        } finally {
+            unlink($fileName);
+        }
     };
 });
 
