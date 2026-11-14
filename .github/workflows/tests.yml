@@ -5,10 +5,15 @@ on: ['push', 'pull_request']
 permissions:
   contents: read
 
+# Fork branch: Composer cannot guess the root version of a branch other than 5.x
+env:
+  COMPOSER_ROOT_VERSION: 5.x-dev
+
 jobs:
   ci:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest]
         php: ['8.4', '8.5']

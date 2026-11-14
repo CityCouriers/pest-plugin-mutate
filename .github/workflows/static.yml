@@ -5,12 +5,17 @@ on: ['push', 'pull_request']
 permissions:
   contents: read
 
+# Fork branch: Composer cannot guess the root version of a branch other than 5.x
+env:
+  COMPOSER_ROOT_VERSION: 5.x-dev
+
 jobs:
   static:
     name: Static Tests
 
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         dependency-version: [prefer-lowest, prefer-stable]
 
