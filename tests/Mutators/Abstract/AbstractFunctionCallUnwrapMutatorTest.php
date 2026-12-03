@@ -40,3 +40,7 @@ it('matches the function name as a string, not as a number', function (): void {
 it('refuses to mutate a node that is not a function call', function (): void {
     UnwrapChop::mutate(new Attribute(new Name('chop')));
 })->throws(AssertionError::class)->skip(ini_get('zend.assertions') !== '1', 'assertions are compiled out');
+
+it('requires every unwrap mutator to name its function publicly', function (): void {
+    expect(get_class_methods(AbstractFunctionCallUnwrapMutator::class))->toContain('functionName');
+});
