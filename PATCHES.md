@@ -67,9 +67,11 @@ Cherry-picked with `-x`, so each commit names its original:
   scored killed and listed as `KILLED BEFORE TESTS`, instead of aborting the run.
 - The stream wrapper keeps a child process's `['file', ...]` descriptor working:
   no `fseek()` warning on `NUL`, and no descriptor closed under the child.
-- The unwrap mutators replace a partial application of the function (`chop(?)`,
-  nikic/php-parser 5.9 and later) with the identity closure, as they do a
-  first-class callable, instead of failing with a `TypeError`. `RemoveEarlyReturn`
+- The unwrap mutators replace a partial application whose first argument is a
+  placeholder (`chop(?)`, `chop(?, 'x')`; nikic/php-parser 5.9 and later) with the
+  identity closure, as they do a first-class callable, instead of failing with a
+  `TypeError`. A partial application with a bound first argument (`chop($s, ?)`)
+  unwraps to that argument, as any other call does. `RemoveEarlyReturn`
   stops walking up at a parent attribute that is not a node. Both keep PHPStan
   green with the latest dependencies.
 
