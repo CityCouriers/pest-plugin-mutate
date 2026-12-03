@@ -10,6 +10,7 @@ use Pest\Mutate\Event\Facade;
 use Pest\Mutate\Plugins\Mutate;
 use Pest\Mutate\Repositories\TelemetryRepository;
 use Pest\Mutate\Support\Configuration\Configuration;
+use Pest\Mutate\Support\MutationJournal;
 use Pest\Mutate\Support\MutationTestResult;
 use Pest\Support\Container;
 use RuntimeException;
@@ -43,7 +44,29 @@ class MutationTest
 
     private ?string $failureBeforeTests = null;
 
-    public function __construct(public readonly Mutation $mutation) {}
+    /**
+     * The number of covering-test patterns the child's filter was built from. start() sets it
+     * before anything is journaled.
+     */
+    private int $patterns;
+
+    /**
+     * What the child's filter names, for the journal: `tests` (one pattern per covering test),
+     * `classes` (widened to the covering test classes by childFilter()), or `none` (no child).
+     */
+    private string $filterScope = 'none';
+
+    public function __construct(public readonly Mutation $mutation)
+    {
+        MutationJournal::write([
+            'event' => 'generated',
+            'id' => $mutation->id,
+            'file' => (string) $mutation->file->getRealPath(),
+            'mutator' => $mutation->mutator,
+            'start_line' => $mutation->startLine,
+            'end_line' => $mutation->endLine,
+        ]);
+    }
 
     public function __destruct()
     {
@@ -101,11 +124,14 @@ class MutationTest
             }
         }
         $filters = array_unique($filters);
+        $this->patterns = count($filters);
 
         if ($filters === []) {
             $this->updateResult(MutationTestResult::Uncovered);
 
             Facade::instance()->emitter()->mutationUncovered($this);
+
+            $this->record(null, null);
 
             return false;
         }
@@ -229,6 +255,8 @@ class MutationTest
             env: $envs,
             timeout: self::childTimeout(self::serialBasis($this->initialTestSuiteDuration(), $configuration->processes), $filter !== implode('|', $filters)),
         );
+
+        $this->filterScope = $filter === implode('|', $filters) ? 'tests' : 'classes';
 
         $this->start = microtime(true);
 
@@ -383,6 +411,8 @@ class MutationTest
 
             $this->finish = microtime(true);
 
+            $this->record(null, MutationJournal::summary($this->process->getOutput()));
+
             return true;
         }
 
@@ -420,6 +450,8 @@ class MutationTest
 
             $this->finish = microtime(true);
 
+            $this->record($this->process->getExitCode(), MutationJournal::summary($output));
+
             return true;
         }
 
@@ -428,6 +460,8 @@ class MutationTest
         Facade::instance()->emitter()->mutationTested($this);
 
         $this->finish = microtime(true);
+
+        $this->record($this->process->getExitCode(), MutationJournal::summary($output));
 
         return true;
     }
@@ -450,5 +484,23 @@ class MutationTest
     public function lastRunResult(array $results): MutationTestResult
     {
         return MutationTestResult::from($results[$this->getId()] ?? 'none');
+    }
+
+    /**
+     * Journals the result this test was scored with. A mutant without a child that exited (uncovered,
+     * or timed out) has no exit code, and one without a child has no summary.
+     */
+    private function record(?int $exitCode, ?string $summary): void
+    {
+        MutationJournal::write([
+            'event' => 'result',
+            'id' => $this->mutation->id,
+            'status' => $this->result->value,
+            'exit_code' => $exitCode,
+            'patterns' => $this->patterns,
+            'filter' => $this->filterScope,
+            'duration' => round($this->duration(), 3),
+            'summary' => $summary,
+        ]);
     }
 }

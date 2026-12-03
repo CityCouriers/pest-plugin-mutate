@@ -73,6 +73,23 @@ Cherry-picked with `-x`, so each commit names its original:
   stops walking up at a parent attribute that is not a node. Both keep PHPStan
   green with the latest dependencies.
 
+## Additions made on this branch
+
+- A mutation journal, for a caller that has to account for every mutant by its
+  id. When `PEST_MUTATION_JOURNAL` names a file, the run appends one JSON line per
+  mutant it generates and one per result it scores:
+  - `"event": "generated"`: `id`, `file` (real path), `mutator`, `start_line`, `end_line`;
+  - `"event": "result"`: `id`, `status`, `exit_code` (null without a child that
+    exited), `patterns` (covering tests in the child's filter), `filter` (`tests`,
+    `classes` when widened to the covering test classes, `none` without a child),
+    `duration` (seconds), `summary` (the child's `Tests:` line, null when it printed
+    none).
+
+  A mutant with a `generated` line and no `result` line was not scored: the run
+  stopped early or refused it. A line that cannot be appended stops the run.
+  `status` is the plugin's own score: `tested` means the child failed, not that a
+  test failed on the mutant; `exit_code` and `summary` tell the two apart.
+
 ## Tests
 
 `composer test:unit` fails the same 7 tests on Windows on the clean `v5.0.2` tag

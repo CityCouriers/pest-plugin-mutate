@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Pest\Mutate\Factories\NodeTraverserFactory;
+use Pest\Mutate\Support\MutationJournal;
 use Pest\Mutate\Support\PhpParserFactory;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
@@ -71,4 +72,33 @@ function mutateCode(string $mutator, string $code): string
     $prettyPrinter = new Standard;
 
     return $prettyPrinter->prettyPrintFile($newStmts);
+}
+
+/**
+ * Runs $callback with PEST_MUTATION_JOURNAL set to $path, or unset when $path is null, and restores
+ * the variable afterwards.
+ *
+ * @template T
+ *
+ * @param  Closure(): T  $callback
+ * @return T
+ */
+function withMutationJournal(?string $path, Closure $callback): mixed
+{
+    $previous = getenv(MutationJournal::ENV);
+    putenv($path === null ? MutationJournal::ENV : MutationJournal::ENV.'='.$path);
+
+    try {
+        return $callback();
+    } finally {
+        putenv($previous === false ? MutationJournal::ENV : MutationJournal::ENV.'='.$previous);
+    }
+}
+
+/**
+ * A path for a journal that does not exist yet, so a write has to create it.
+ */
+function newJournalPath(): string
+{
+    return sys_get_temp_dir().DIRECTORY_SEPARATOR.uniqid('pest-mutate-journal-', true);
 }

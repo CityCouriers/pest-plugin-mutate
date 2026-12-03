@@ -112,9 +112,10 @@ function useInitialTestSuiteDuration(float $seconds): void
 
 /**
  * Starts a mutant child of line 1 of this file that runs $code instead of the tests, after writing
- * $report (if any) as its JUnit report.
+ * $report (if any) as its JUnit report. $timeLimit, if given, replaces the child's time limit once it
+ * has started.
  */
-function startedMutationTest(string $code, ?string $report = null, float $initialDuration = 3.9): MutationTest
+function startedMutationTest(string $code, ?string $report = null, float $initialDuration = 3.9, ?float $timeLimit = null): MutationTest
 {
     useInitialTestSuiteDuration($initialDuration);
 
@@ -127,6 +128,10 @@ function startedMutationTest(string $code, ?string $report = null, float $initia
         childCommand($writeReport.$code),
     );
 
+    if ($timeLimit !== null) {
+        processOf($test)->setTimeout($timeLimit);
+    }
+
     return $test;
 }
 
@@ -134,13 +139,14 @@ function startedMutationTest(string $code, ?string $report = null, float $initia
  * Runs a mutant child that executes $code instead of the tests, after writing $report (if any) as its
  * JUnit report, and returns the finished MutationTest. The outcome events it emitted and the warnings
  * raised while it finished are collected in $events and $warnings; $ini settings apply only while it
- * finishes. Extends the crash cases ported from UAMS-Web/patches-pest-plugin-mutate tests/crash.php.
+ * finishes, and $timeLimit as in startedMutationTest(). Extends the crash cases ported from
+ * UAMS-Web/patches-pest-plugin-mutate tests/crash.php.
  *
  * @param  list<string>  $events
  * @param  list<string>  $warnings
  * @param  array<string, string>  $ini
  */
-function finishedMutationTest(string $code, ?string $report = null, float $initialDuration = 3.9, array &$events = [], array &$warnings = [], array $ini = []): MutationTest
+function finishedMutationTest(string $code, ?string $report = null, float $initialDuration = 3.9, array &$events = [], array &$warnings = [], array $ini = [], ?float $timeLimit = null): MutationTest
 {
     recordOutcomeEvents();
 
@@ -151,7 +157,7 @@ function finishedMutationTest(string $code, ?string $report = null, float $initi
     });
 
     try {
-        $test = startedMutationTest($code, $report, $initialDuration);
+        $test = startedMutationTest($code, $report, $initialDuration, $timeLimit);
 
         $previous = [];
         foreach ($ini as $name => $value) {
@@ -292,6 +298,28 @@ function thrownMessage(Closure $callback): ?string
     }
 
     return null;
+}
+
+/**
+ * Runs $callback with a new mutation journal, and returns what it returned and the entries it
+ * journaled, one decoded JSON object per line.
+ *
+ * @return array{0: mixed, 1: list<array<string, mixed>>}
+ */
+function journaled(Closure $callback): array
+{
+    $path = newJournalPath();
+
+    try {
+        $value = withMutationJournal($path, $callback);
+        $lines = file_exists($path) ? (array) file($path, FILE_IGNORE_NEW_LINES) : [];
+
+        return [$value, array_map(static fn (string $line): array => (array) json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines)];
+    } finally {
+        if (file_exists($path)) {
+            unlink($path);
+        }
+    }
 }
 
 /**
@@ -481,13 +509,28 @@ it('scores a child that ran a test and failed as killed', function (): void {
 it('scores a child that outran its time limit as timed out', function (): void {
     $events = [];
     $warnings = [];
-    $test = finishedMutationTest('sleep(10);', initialDuration: 0.0, events: $events, warnings: $warnings);
+    [$test, $entries] = journaled(function () use (&$events, &$warnings): MutationTest {
+        // The time limit of a child is tested on its own; a short one here keeps this test, which
+        // covers most of hasFinished(), from taking most of a mutant child's own time limit. The
+        // child colours its Tests line, as Pest does, so the summary has to drop the colours.
+        return finishedMutationTest('echo "  \e[90mTests:\e[39m    1 pending\n"; sleep(6);', events: $events, warnings: $warnings, timeLimit: 2.0);
+    });
 
     expect($test->result())->toBe(MutationTestResult::Timeout)
         ->and($test->duration())->toBeGreaterThan(0.0)
         ->and(file_exists(reportPath($test)))->toBeFalse()
         ->and($events)->toBe(['timeout'])
-        ->and($warnings)->toBe([]);
+        ->and($warnings)->toBe([])
+        ->and($entries[1] ?? null)->toBe([
+            'event' => 'result',
+            'id' => 'id',
+            'status' => 'timeout',
+            'exit_code' => null,
+            'patterns' => 1,
+            'filter' => 'tests',
+            'duration' => round($test->duration(), 3),
+            'summary' => '1 pending',
+        ]);
 });
 
 it('reports a child that has exited as finished at the first look', function (): void {
@@ -713,3 +756,114 @@ it('kills at once a running child that ignores the request to stop when it is dr
         }
     }
 })->skip(DIRECTORY_SEPARATOR === '\\' || ! function_exists('pcntl_signal'), 'Only a POSIX child can ignore a request to stop.');
+
+it('journals each mutation it is made for', function (): void {
+    [, $entries] = journaled(fn (): MutationTest => mutationTestOfThisFile(2, 3));
+
+    expect($entries)->toBe([[
+        'event' => 'generated',
+        'id' => 'id',
+        'file' => realpath(__FILE__),
+        'mutator' => EqualToIdentical::class,
+        'start_line' => 2,
+        'end_line' => 3,
+    ]]);
+});
+
+it('journals a mutation of a file it cannot resolve with an empty path', function (): void {
+    [, $entries] = journaled(fn (): MutationTest => new MutationTest(new Mutation(
+        file: new SplFileInfo(__DIR__.DIRECTORY_SEPARATOR.'no-such-file.php', '', 'no-such-file.php'),
+        id: 'id',
+        mutator: EqualToIdentical::class,
+        startLine: 1,
+        endLine: 1,
+        diff: '',
+        modifiedSourcePath: __FILE__,
+    )));
+
+    expect($entries[0]['file'] ?? null)->toBe('');
+});
+
+it('stops the run when it cannot journal a mutation', function (): void {
+    expect(fn (): mixed => withMutationJournal(sys_get_temp_dir(), fn (): MutationTest => mutationTestOfThisFile()))
+        ->toThrow(RuntimeException::class, 'Cannot append to the mutation journal');
+});
+
+it('journals a mutant that no test covers as uncovered, without a child', function (): void {
+    [, $entries] = journaled(function (): void {
+        mutationTestOfThisFile()->start([(string) realpath(__FILE__) => [1 => ['not a test id']]], runConfiguration(), childCommand('exit(1);'));
+    });
+
+    expect($entries)->toHaveCount(2)
+        ->and($entries[1])->toBe([
+            'event' => 'result',
+            'id' => 'id',
+            'status' => 'uncovered',
+            'exit_code' => null,
+            'patterns' => 0,
+            'filter' => 'none',
+            'duration' => 0,
+            'summary' => null,
+        ]);
+});
+
+it('journals a child that ran a test and failed with its exit code and summary', function (): void {
+    [$test, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "  Tests:    1 failed, 2 passed (3 assertions)\n"; exit(1);', ONE_TEST_REPORT));
+
+    expect($entries)->toHaveCount(2)
+        ->and($entries[1])->toBe([
+            'event' => 'result',
+            'id' => 'id',
+            'status' => 'tested',
+            'exit_code' => 1,
+            'patterns' => 1,
+            'filter' => 'tests',
+            'duration' => round($test->duration(), 3),
+            'summary' => '1 failed, 2 passed (3 assertions)',
+        ]);
+});
+
+it('journals a child that ran a test and passed with its exit code', function (): void {
+    [$test, $entries] = journaled(fn (): MutationTest => finishedMutationTest('exit(0);', ONE_TEST_REPORT));
+
+    expect($entries)->toHaveCount(2)
+        ->and($entries[1])->toBe([
+            'event' => 'result',
+            'id' => 'id',
+            'status' => 'untested',
+            'exit_code' => 0,
+            'patterns' => 1,
+            'filter' => 'tests',
+            'duration' => round($test->duration(), 3),
+            'summary' => null,
+        ]);
+});
+
+it('journals how many tests a widened filter stands for', function (): void {
+    [, $entries] = journaled(fn (): array => childReceives([
+        1 => ['\Tests\ExampleTest::it keeps (', '\Tests\OtherTest::test_two'],
+        2 => ['\Tests\OtherTest::test_two'],
+    ], endLine: 2));
+
+    expect($entries)->toHaveCount(2)
+        ->and(array_diff_key($entries[1], ['duration' => true]))->toBe([
+            'event' => 'result',
+            'id' => 'id',
+            'status' => 'tested',
+            'exit_code' => 1,
+            'patterns' => 2,
+            'filter' => 'classes',
+            'summary' => null,
+        ]);
+});
+
+it('journals no result for a child it refuses', function (): void {
+    [, $entries] = journaled(function (): void {
+        try {
+            finishedMutationTest('exit(0);');
+        } catch (RuntimeException) {
+        }
+    });
+
+    expect(array_column($entries, 'event'))->toBe(['generated']);
+});
