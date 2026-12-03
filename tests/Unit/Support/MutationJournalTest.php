@@ -41,18 +41,19 @@ it('refuses an entry that cannot be encoded, without writing it', function (): v
     }
 })->throws(JsonException::class);
 
-it('stops the run with the reason when an entry cannot be appended', function (): void {
-    $directory = sys_get_temp_dir();
-
+it('stops the run with the reason when an entry cannot be appended', function (string $path): void {
     try {
-        withMutationJournal($directory, fn () => MutationJournal::write(['event' => 'generated']));
+        withMutationJournal($path, fn () => MutationJournal::write(['event' => 'generated']));
         $message = null;
     } catch (RuntimeException $exception) {
         $message = $exception->getMessage();
     }
 
-    expect($message)->toStartWith('Cannot append to the mutation journal '.$directory.': file_put_contents(');
-});
+    expect($message)->toStartWith('Cannot append to the mutation journal '.$path.': file_put_contents(');
+})->with([
+    'a directory' => [sys_get_temp_dir()],
+    'a missing parent' => [newJournalPath().DIRECTORY_SEPARATOR.'journal.jsonl'],
+]);
 
 it('keeps the warning of a failed append from the test runner and restores its handler', function (): void {
     $warnings = [];
