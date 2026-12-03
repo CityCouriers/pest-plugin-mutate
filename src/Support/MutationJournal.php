@@ -56,11 +56,15 @@ final class MutationJournal
 
     /**
      * The summary of a mutant child's `Tests:` line, or null when it printed none (it ran no test).
+     * Pest prints its own summary last, so a `Tests:` line that a failed assertion's diff or a test
+     * printed before it is not taken for it.
      */
-    public static function summary(string $output): ?string
+    public static function summary(string $stdout): ?string
     {
-        $plain = preg_replace('/\e\[[0-9;]*m/', '', $output) ?? $output;
+        $plain = preg_replace('/\e\[[0-9;]*m/', '', $stdout) ?? $stdout;
 
-        return preg_match('/^\s*Tests:\s+(.+?)\s*$/m', $plain, $matches) === 1 ? $matches[1] : null;
+        preg_match_all('/^[ \t]*Tests:[ \t]+(\S[^\r\n]*?)[ \t\r]*$/m', $plain, $matches);
+
+        return array_pop($matches[1]);
     }
 }

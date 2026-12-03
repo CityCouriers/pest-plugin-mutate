@@ -450,7 +450,7 @@ class MutationTest
 
             $this->finish = microtime(true);
 
-            $this->record($this->process->getExitCode(), MutationJournal::summary($output));
+            $this->record($this->process->getExitCode(), MutationJournal::summary($this->process->getOutput()));
 
             return true;
         }
@@ -461,7 +461,7 @@ class MutationTest
 
         $this->finish = microtime(true);
 
-        $this->record($this->process->getExitCode(), MutationJournal::summary($output));
+        $this->record($this->process->getExitCode(), MutationJournal::summary($this->process->getOutput()));
 
         return true;
     }

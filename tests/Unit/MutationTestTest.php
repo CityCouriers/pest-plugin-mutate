@@ -827,8 +827,9 @@ it('journals a mutant that no test covers as uncovered, without a child', functi
         ]);
 });
 
-it('journals a child that ran a test and failed with its exit code and summary', function (): void {
-    [$test, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "  Tests:    1 failed, 2 passed (3 assertions)\n"; exit(1);', ONE_TEST_REPORT));
+it('journals a child that ran a test and failed with its exit code and the summary Pest printed', function (): void {
+    // A failed assertion's diff prints an earlier Tests line, and the child's error output a later one.
+    [$test, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "       Tests:    3 passed\n  Tests:    1 failed, 2 passed (3 assertions)\n"; fwrite(STDERR, "  Tests:    9 passed\n"); exit(1);', ONE_TEST_REPORT));
 
     expect($entries)->toHaveCount(2)
         ->and($entries[1])->toBe([

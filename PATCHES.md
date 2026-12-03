@@ -80,17 +80,26 @@ Cherry-picked with `-x`, so each commit names its original:
 - A mutation journal, for a caller that has to account for every mutant by its
   id. When `PEST_MUTATION_JOURNAL` names a file, the run appends one JSON line per
   mutant it generates and one per result it scores:
-  - `"event": "generated"`: `id`, `file` (real path), `mutator`, `start_line`, `end_line`;
+  - `"event": "generated"`: `id`, `file` (real path), `mutator`, `start_line` and
+    `end_line` (the lines whose tests are run: the whole class or function for a
+    mutated constant or parameter default);
   - `"event": "result"`: `id`, `status`, `exit_code` (null without a child that
     exited), `patterns` (covering tests in the child's filter), `filter` (`tests`,
     `classes` when widened to the covering test classes, `none` without a child),
-    `duration` (seconds), `summary` (the child's `Tests:` line, null when it printed
-    none).
+    `duration` (seconds), `summary` (the last `Tests:` line of the child's standard
+    output, which is Pest's own; null when it printed none).
 
   A mutant with a `generated` line and no `result` line was not scored: the run
-  stopped early or refused it. A line that cannot be appended stops the run.
-  `status` is the plugin's own score: `tested` means the child failed, not that a
-  test failed on the mutant; `exit_code` and `summary` tell the two apart.
+  stopped early or refused it. A line that cannot be appended, or an entry that
+  cannot be encoded as JSON, stops the run. `status` is the plugin's own score:
+  `tested` means the child failed, not that a test failed on the mutant;
+  `exit_code` and `summary` tell the two apart.
+
+  The run only appends, so give each run a new or empty file. Two mutants whose
+  mutated sources are the same (`!!$x` without either `!`) share the plugin's id,
+  and so do the mutants of a file the paths name twice: a caller should refuse an
+  id it reads twice. Mutant children inherit the variable; a test suite that runs
+  mutations of its own writes their lines to the same file.
 
 ## Tests
 

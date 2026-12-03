@@ -100,12 +100,15 @@ it('writes to a journal whose name is "0"', function (): void {
     expect($written)->toBe('{"event":"generated"}'."\n");
 });
 
-it('reads the summary of a mutant child\'s Tests line', function (string $output, ?string $summary): void {
-    expect(MutationJournal::summary($output))->toBe($summary);
+it('reads the summary of a mutant child from its last Tests line', function (string $stdout, ?string $summary): void {
+    expect(MutationJournal::summary($stdout))->toBe($summary);
 })->with([
     'plain' => ["\n  Tests:    1 failed, 2 passed (3 assertions)\n  Duration: 0.10s\n", '1 failed, 2 passed (3 assertions)'],
     'coloured' => ["  \e[90mTests:\e[39m    \e[31;1m1 failed\e[39;22m, 122 pending  \n", '1 failed, 122 pending'],
+    'after a diff that holds Tests lines' => ["  -     Tests:    3 failed\n       Tests:    376 passed (1309 assertions)\n\n  Tests:    1 failed, 12 passed (40 assertions)\n  Duration: 1.00s\n", '1 failed, 12 passed (40 assertions)'],
+    'windows line ends' => ["  Tests:    1 failed\r\n  Duration: 0.10s\r\n", '1 failed'],
     'no test' => ["\n  DatasetMissing\n\n  The test expects 1 argument.\n", null],
+    'an empty Tests line' => ["  Tests:   \n", null],
     'empty' => ['', null],
 ]);
 
