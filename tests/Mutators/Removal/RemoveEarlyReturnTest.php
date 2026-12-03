@@ -167,9 +167,9 @@ it('finds the return it is given by identity, not by an equal return', function 
         ->and(RemoveEarlyReturn::can($last))->toBeFalse();
 });
 
-it('fails on a parent that is neither a node nor null', function (): void {
+it('stops at a parent that is neither a node nor null', function (): void {
     $return = new Return_;
     $return->setAttribute('parent', false);
 
-    RemoveEarlyReturn::can($return);
-})->throws(Error::class, 'Call to a member function getAttribute() on false');
+    expect(RemoveEarlyReturn::can($return))->toBeFalse();
+});
