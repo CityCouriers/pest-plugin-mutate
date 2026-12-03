@@ -96,10 +96,10 @@ Cherry-picked with `-x`, so each commit names its original:
   `exit_code` and `summary` tell the two apart.
 
   The run only appends, so give each run a new or empty file. Two mutants whose
-  mutated sources are the same (`!!$x` without either `!`) share the plugin's id,
-  and so do the mutants of a file the paths name twice: a caller should refuse an
-  id it reads twice. Mutant children inherit the variable; a test suite that runs
-  mutations of its own writes their lines to the same file.
+  mutated sources are the same (`!!$x` with one `!` or the other removed) share
+  the plugin's id, and so do the mutants of a file the paths name twice: a caller
+  should refuse an id it reads twice. Mutant children inherit the variable; a test
+  suite that runs mutations of its own writes their lines to the same file.
 
 ## Tests
 
