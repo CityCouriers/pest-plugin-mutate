@@ -10,6 +10,8 @@ use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
 use Symfony\Component\Process\Process;
 
+require_once __DIR__.'/MutationClock.php';
+
 /**
  * Runs the mutation test suite of the given fixture, and returns its output
  * without the bits that change from machine to machine.

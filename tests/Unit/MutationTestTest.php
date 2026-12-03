@@ -413,6 +413,26 @@ it('restates the initial run as the serial work of its processes', function (flo
     'a run that names no process' => [10.0, 0, 10.0],
 ]);
 
+it('lasts from the clock\'s reading when its child starts to its reading when the child is found finished', function (float $started, float $finished): void {
+    // Placed before the other tests of a child, so a mutant of duration() is killed in a fraction
+    // of its child's time limit.
+    $GLOBALS['mutationClock'] = [$started];
+
+    try {
+        $test = startedMutationTest('exit(1);', ONE_TEST_REPORT);
+        processOf($test)->wait();
+        $GLOBALS['mutationClock'] = [$finished];
+        waitUntilFinished($test);
+    } finally {
+        unset($GLOBALS['mutationClock']);
+    }
+
+    expect($test->duration())->toBe(5.0);
+})->with([
+    'started at the clock\'s origin' => [0.0, 5.0],
+    'found finished at the clock\'s origin' => [-5.0, 0.0],
+]);
+
 it('scores a child that crashed after printing a failed test as killed', function (): void {
     $test = finishedMutationTest('echo "  \033[90mTests:\033[39m    \033[31;1m1 failed\033[39;22m, 122 pending\n"; exit(1);');
 
