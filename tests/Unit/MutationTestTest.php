@@ -24,6 +24,14 @@ use Symfony\Component\Process\Process;
 const ONE_TEST_REPORT = '<?xml version="1.0"?><testsuites><testsuite name="t" tests="1"><testcase name="test_it"/></testsuite></testsuites>';
 
 /**
+ * A JUnit report as PHPUnit writes it for a failed test, a test that threw, and a passed test.
+ */
+const FAILED_TESTS_REPORT = '<?xml version="1.0"?><testsuites><testsuite name="t" tests="3" errors="1" failures="1">'
+    .'<testcase name="test_fails"><failure type="PHPUnit\Framework\ExpectationFailedException">Failed asserting that 1 is identical to 2.</failure></testcase>'
+    .'<testcase name="test_throws"><error type="RuntimeException">RuntimeException: boom</error></testcase>'
+    .'<testcase name="test_passes"/></testsuite></testsuites>';
+
+/**
  * The environment variables MutationTest::start() sets for a mutant child.
  */
 const CHILD_ENVIRONMENT = ['PEST_MUTATION_TESTING', 'PEST_MUTATION_FILE', 'PARATEST', 'TEST_TOKEN', 'UNIQUE_TEST_TOKEN', 'LARAVEL_PARALLEL_TESTING'];
@@ -549,6 +557,7 @@ it('scores a child that outran its time limit as timed out', function (): void {
             'patterns' => 1,
             'filter' => 'tests',
             'duration' => round($test->duration(), 3),
+            'failed_tests' => null,
             'summary' => '1 pending',
         ]);
 });
@@ -823,13 +832,14 @@ it('journals a mutant that no test covers as uncovered, without a child', functi
             'patterns' => 0,
             'filter' => 'none',
             'duration' => 0,
+            'failed_tests' => null,
             'summary' => null,
         ]);
 });
 
-it('journals a child that ran a test and failed with its exit code and the summary Pest printed', function (): void {
+it('journals a child that failed tests with its exit code, the failed tests its report lists and the summary Pest printed', function (): void {
     // A failed assertion's diff prints an earlier Tests line, and the child's error output a later one.
-    [$test, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "       Tests:    3 passed\n  Tests:    1 failed, 2 passed (3 assertions)\n"; fwrite(STDERR, "  Tests:    9 passed\n"); exit(1);', ONE_TEST_REPORT));
+    [$test, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "       Tests:    3 passed\n  Tests:    2 failed, 1 passed (3 assertions)\n"; fwrite(STDERR, "  Tests:    9 passed\n"); exit(1);', FAILED_TESTS_REPORT));
 
     expect($entries)->toHaveCount(2)
         ->and($entries[1])->toBe([
@@ -840,8 +850,26 @@ it('journals a child that ran a test and failed with its exit code and the summa
             'patterns' => 1,
             'filter' => 'tests',
             'duration' => round($test->duration(), 3),
-            'summary' => '1 failed, 2 passed (3 assertions)',
+            'failed_tests' => 2,
+            'summary' => '2 failed, 1 passed (3 assertions)',
         ]);
+});
+
+it('journals no failed test for a child whose report lists none, whatever it prints after Pest\'s summary', function (): void {
+    // Pest prints what a hook echoed after its own summary.
+    [, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "  Tests:    1 passed (1 assertions)\n\n  INFO  note\n  Tests:    1 failed\n"; exit(1);', ONE_TEST_REPORT));
+
+    expect($entries[1]['status'] ?? null)->toBe('tested')
+        ->and($entries[1]['failed_tests'] ?? 'missing')->toBe(0)
+        ->and($entries[1]['summary'] ?? null)->toBe('1 failed');
+});
+
+it('journals no count of failed tests for a child that failed without a report', function (): void {
+    [, $entries] = journaled(fn (): MutationTest => finishedMutationTest('echo "  Tests:    1 failed\n"; exit(255);'));
+
+    expect($entries[1]['status'] ?? null)->toBe('tested')
+        ->and(array_key_exists('failed_tests', $entries[1]))->toBeTrue()
+        ->and($entries[1]['failed_tests'])->toBeNull();
 });
 
 it('journals a child that ran a test and passed with its exit code', function (): void {
@@ -856,6 +884,7 @@ it('journals a child that ran a test and passed with its exit code', function ()
             'patterns' => 1,
             'filter' => 'tests',
             'duration' => round($test->duration(), 3),
+            'failed_tests' => 0,
             'summary' => null,
         ]);
 });
@@ -874,6 +903,7 @@ it('journals how many tests a widened filter stands for', function (): void {
             'exit_code' => 1,
             'patterns' => 2,
             'filter' => 'classes',
+            'failed_tests' => null,
             'summary' => null,
         ]);
 });

@@ -55,9 +55,10 @@ final class MutationJournal
     }
 
     /**
-     * The summary of a mutant child's `Tests:` line, or null when it printed none (it ran no test).
-     * Pest prints its own summary last, so a `Tests:` line that a failed assertion's diff or a test
-     * printed before it is not taken for it.
+     * The text of the last `Tests:` line of a mutant child's standard output, or null when it printed
+     * none. A `Tests:` line that a failed assertion's diff or a test printed before Pest's own summary
+     * is not taken for it. Output that a hook, a shutdown function or a test prints after it still
+     * is, so the summary is for display: the journal counts the failed tests in the child's report.
      */
     public static function summary(string $stdout): ?string
     {

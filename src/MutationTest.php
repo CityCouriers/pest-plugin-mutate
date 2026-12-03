@@ -131,7 +131,7 @@ class MutationTest
 
             Facade::instance()->emitter()->mutationUncovered($this);
 
-            $this->record(null, null);
+            $this->record(null, null, null);
 
             return false;
         }
@@ -411,7 +411,7 @@ class MutationTest
 
             $this->finish = microtime(true);
 
-            $this->record(null, MutationJournal::summary($this->process->getOutput()));
+            $this->record(null, null, MutationJournal::summary($this->process->getOutput()));
 
             return true;
         }
@@ -423,6 +423,9 @@ class MutationTest
         $ranNoTest = $report === false || $report === '' ||
             ! $document->loadXML($report, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) ||
             $document->getElementsByTagName('testcase')->length === 0;
+        // The failed tests are counted in the child's report, not read from its output: a hook, a
+        // shutdown function or a test can print a line like Pest's summary after it.
+        $failedTests = $ranNoTest ? null : $document->getElementsByTagName('failure')->length + $document->getElementsByTagName('error')->length;
         // A child that exits 0 without reporting a test ran nothing, and is refused.
         // See UAMS-Web/patches-pest-plugin-mutate#27.
         if ($ranNoTest && $this->process->isSuccessful()) {
@@ -450,7 +453,7 @@ class MutationTest
 
             $this->finish = microtime(true);
 
-            $this->record($this->process->getExitCode(), MutationJournal::summary($this->process->getOutput()));
+            $this->record($this->process->getExitCode(), $failedTests, MutationJournal::summary($this->process->getOutput()));
 
             return true;
         }
@@ -461,7 +464,7 @@ class MutationTest
 
         $this->finish = microtime(true);
 
-        $this->record($this->process->getExitCode(), MutationJournal::summary($this->process->getOutput()));
+        $this->record($this->process->getExitCode(), $failedTests, MutationJournal::summary($this->process->getOutput()));
 
         return true;
     }
@@ -488,9 +491,10 @@ class MutationTest
 
     /**
      * Journals the result this test was scored with. A mutant without a child that exited (uncovered,
-     * or timed out) has no exit code, and one without a child has no summary.
+     * or timed out) has no exit code, one without a report that lists a test has no count of failed
+     * tests, and one without a child has no summary.
      */
-    private function record(?int $exitCode, ?string $summary): void
+    private function record(?int $exitCode, ?int $failedTests, ?string $summary): void
     {
         MutationJournal::write([
             'event' => 'result',
@@ -500,6 +504,7 @@ class MutationTest
             'patterns' => $this->patterns,
             'filter' => $this->filterScope,
             'duration' => round($this->duration(), 3),
+            'failed_tests' => $failedTests,
             'summary' => $summary,
         ]);
     }

@@ -86,14 +86,17 @@ Cherry-picked with `-x`, so each commit names its original:
   - `"event": "result"`: `id`, `status`, `exit_code` (null without a child that
     exited), `patterns` (covering tests in the child's filter), `filter` (`tests`,
     `classes` when widened to the covering test classes, `none` without a child),
-    `duration` (seconds), `summary` (the last `Tests:` line of the child's standard
-    output, which is Pest's own; null when it printed none).
+    `duration` (seconds), `failed_tests` (the `failure` and `error` elements in the
+    child's JUnit report; null without a report that lists a test), `summary` (the
+    last `Tests:` line of the child's standard output; null when it printed none).
 
   A mutant with a `generated` line and no `result` line was not scored: the run
   stopped early or refused it. A line that cannot be appended, or an entry that
   cannot be encoded as JSON, stops the run. `status` is the plugin's own score:
   `tested` means the child failed, not that a test failed on the mutant;
-  `exit_code` and `summary` tell the two apart.
+  `failed_tests` tells the two apart. `summary` is for display only: output that
+  a hook, a shutdown function or a test prints after Pest's summary takes its
+  place.
 
   The run only appends, so give each run a new or empty file. Two mutants whose
   mutated sources are the same (`!!$x` with one `!` or the other removed) share
